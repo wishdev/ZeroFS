@@ -604,8 +604,20 @@ async fn initialize_filesystem(settings: &Settings, db_mode: DatabaseMode) -> Re
         .map(|fs_config| fs_config.max_bytes())
         .unwrap_or(crate::config::FilesystemConfig::DEFAULT_MAX_BYTES);
 
+    let encrypt = settings
+        .filesystem
+        .as_ref()
+        .map(|fs_config| fs_config.encrypt)
+        .unwrap_or(true);
+
+    let compress = settings
+        .filesystem
+        .as_ref()
+        .map(|fs_config| fs_config.compress)
+        .unwrap_or(true);
+
     let db_handle = slatedb.clone();
-    let fs = ZeroFS::new_with_slatedb(slatedb, encryption_key, max_bytes).await?;
+    let fs = ZeroFS::new_with_slatedb(slatedb, encryption_key, max_bytes, encrypt, compress).await?;
 
     Ok(InitResult {
         fs: Arc::new(fs),

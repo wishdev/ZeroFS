@@ -1311,6 +1311,16 @@ mod tests {
 
     #[tokio::test]
     async fn test_quota_write_enforcement() {
+        let bools = vec![true, false];
+
+        for encrypt in bools.iter() {
+            for compress in bools.iter() {
+                quota_write_enforcement(encrypt, compress).await;
+            }
+        }
+    }
+
+    async fn quota_write_enforcement(encrypt: &bool, compress: &bool) {
         let fs = Arc::new(
             ZeroFS::new_with_slatedb(
                 crate::encryption::SlateDbHandle::ReadWrite(Arc::new(
@@ -1324,6 +1334,8 @@ mod tests {
                 )),
                 [0u8; 32],
                 1_000_000,
+                *encrypt,
+                *compress,
             )
             .await
             .unwrap(),
@@ -1363,6 +1375,16 @@ mod tests {
 
     #[tokio::test]
     async fn test_quota_setattr_enforcement() {
+        let bools = vec![true, false];
+
+        for encrypt in bools.iter() {
+            for compress in bools.iter() {
+                quota_setattr_enforcement(encrypt, compress).await;
+            }
+        }
+    }
+
+    async fn quota_setattr_enforcement(encrypt: &bool, compress: &bool) {
         let fs = Arc::new(
             ZeroFS::new_with_slatedb(
                 crate::encryption::SlateDbHandle::ReadWrite(Arc::new(
@@ -1376,6 +1398,8 @@ mod tests {
                 )),
                 [0u8; 32],
                 1_000_000,
+                *encrypt,
+                *compress,
             )
             .await
             .unwrap(),
@@ -1412,6 +1436,16 @@ mod tests {
 
     #[tokio::test]
     async fn test_quota_allows_deletes_when_over_limit() {
+        let bools = vec![true, false];
+
+        for encrypt in bools.iter() {
+            for compress in bools.iter() {
+                quota_allows_deletes_when_over_limit(encrypt, compress).await;
+            }
+        }
+    }
+
+    async fn quota_allows_deletes_when_over_limit(encrypt: &bool, compress: &bool) {
         let fs = Arc::new(
             ZeroFS::new_with_slatedb(
                 crate::encryption::SlateDbHandle::ReadWrite(Arc::new(
@@ -1425,6 +1459,8 @@ mod tests {
                 )),
                 [0u8; 32],
                 1_000_000,
+                *encrypt,
+                *compress,
             )
             .await
             .unwrap(),

@@ -30,11 +30,13 @@ pub fn exit_on_write_error(err: impl std::fmt::Display) -> ! {
 }
 
 pub struct EncryptionManager {
+    encrypt: bool,
+    compress: bool,
     cipher: XChaCha20Poly1305,
 }
 
 impl EncryptionManager {
-    pub fn new(master_key: &[u8; 32]) -> Self {
+    pub fn new(master_key: &[u8; 32], encrypt: bool, compress: bool) -> Self {
         let hk = Hkdf::<Sha256>::new(None, master_key);
 
         let mut encryption_key = [0u8; 32];
@@ -43,6 +45,8 @@ impl EncryptionManager {
             .expect("valid length");
 
         Self {
+            encrypt: encrypt,
+            compress: compress,
             cipher: XChaCha20Poly1305::new(Key::from_slice(&encryption_key)),
         }
     }
@@ -54,41 +58,48 @@ impl EncryptionManager {
 
         // Check if this is a chunk key to decide on compression
         let data =
-            if key.first().and_then(|&b| KeyPrefix::try_from(b).ok()) == Some(KeyPrefix::Chunk) {
+            if self.compress && key.first().and_then(|&b| KeyPrefix::try_from(b).ok()) == Some(KeyPrefix::Chunk) {
                 lz4_flex::compress_prepend_size(plaintext)
             } else {
                 plaintext.to_vec()
             };
 
-        let ciphertext = self
-            .cipher
-            .encrypt(nonce, data.as_ref())
-            .map_err(|e| anyhow::anyhow!("Encryption failed: {}", e))?;
+        if self.encrypt {
+            let ciphertext = self
+                .cipher
+                .encrypt(nonce, data.as_ref())
+                .map_err(|e| anyhow::anyhow!("Encryption failed: {}", e))?;
 
-        // Format: [nonce][ciphertext]
-        let mut result = Vec::with_capacity(NONCE_SIZE + ciphertext.len());
-        result.extend_from_slice(&nonce_bytes);
-        result.extend_from_slice(&ciphertext);
-        Ok(result)
+            // Format: [nonce][ciphertext]
+            let mut result = Vec::with_capacity(NONCE_SIZE + ciphertext.len());
+            result.extend_from_slice(&nonce_bytes);
+            result.extend_from_slice(&ciphertext);
+            Ok(result)
+        } else {
+            Ok(data)
+        }
     }
 
     pub fn decrypt(&self, key: &[u8], data: &[u8]) -> Result<Vec<u8>> {
-        if data.len() < NONCE_SIZE {
-            return Err(anyhow::anyhow!("Invalid ciphertext: too short"));
-        }
+        let decrypted = if self.encrypt {
+            if data.len() < NONCE_SIZE {
+                return Err(anyhow::anyhow!("Invalid ciphertext: too short"));
+            }
 
-        // Extract nonce and ciphertext
-        let (nonce_bytes, ciphertext) = data.split_at(NONCE_SIZE);
-        let nonce = XNonce::from_slice(nonce_bytes);
+            // Extract nonce and ciphertext
+            let (nonce_bytes, ciphertext) = data.split_at(NONCE_SIZE);
+            let nonce = XNonce::from_slice(nonce_bytes);
 
-        // Decrypt
-        let decrypted = self
-            .cipher
-            .decrypt(nonce, ciphertext)
-            .map_err(|e| anyhow::anyhow!("Decryption failed: {}", e))?;
+            self
+                .cipher
+                .decrypt(nonce, ciphertext)
+                .map_err(|e| anyhow::anyhow!("Decryption failed: {}", e))?
+        } else {
+            data.to_vec()
+        };
 
         // Decompress chunks
-        if key.first().and_then(|&b| KeyPrefix::try_from(b).ok()) == Some(KeyPrefix::Chunk) {
+        if self.compress && key.first().and_then(|&b| KeyPrefix::try_from(b).ok()) == Some(KeyPrefix::Chunk) {
             lz4_flex::decompress_size_prepended(&decrypted)
                 .map_err(|e| anyhow::anyhow!("Decompression failed: {}", e))
         } else {

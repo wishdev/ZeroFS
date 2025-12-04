@@ -47,6 +47,8 @@ pub struct StorageConfig {
 pub struct FilesystemConfig {
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub max_size_gb: Option<f64>,
+    pub encrypt: bool,
+    pub compress: bool,
 }
 
 impl FilesystemConfig {

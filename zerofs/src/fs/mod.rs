@@ -96,8 +96,10 @@ impl ZeroFS {
         slatedb: crate::encryption::SlateDbHandle,
         encryption_key: [u8; 32],
         max_bytes: u64,
+        encrypt: bool,
+        compress: bool
     ) -> anyhow::Result<Self> {
-        let encryptor = Arc::new(EncryptionManager::new(&encryption_key));
+        let encryptor = Arc::new(EncryptionManager::new(&encryption_key, encrypt, compress));
 
         let lock_manager = Arc::new(LockManager::new());
 
@@ -276,6 +278,8 @@ impl ZeroFS {
             crate::encryption::SlateDbHandle::ReadWrite(slatedb),
             encryption_key,
             crate::config::FilesystemConfig::DEFAULT_MAX_BYTES,
+            true,
+            true,
         )
         .await
     }
@@ -284,6 +288,8 @@ impl ZeroFS {
     pub async fn new_in_memory_read_only(
         object_store: Arc<dyn slatedb::object_store::ObjectStore>,
         encryption_key: [u8; 32],
+        encrypt: &bool,
+        compress: &bool,
     ) -> anyhow::Result<Self> {
         use arc_swap::ArcSwap;
         use slatedb::DbReader;
@@ -299,6 +305,8 @@ impl ZeroFS {
             crate::encryption::SlateDbHandle::ReadOnly(ArcSwap::new(reader)),
             encryption_key,
             crate::config::FilesystemConfig::DEFAULT_MAX_BYTES,
+            *encrypt,
+            *compress,
         )
         .await
     }
@@ -2480,6 +2488,15 @@ mod tests {
 
     #[tokio::test]
     async fn test_read_only_mode_operations() {
+        let bools = vec![true, false];
+        for encrypt in bools.iter() {
+            for compress in bools.iter() {
+                read_only_mode_operations(encrypt, compress).await;
+            }
+        }
+    }
+
+    async fn read_only_mode_operations(encrypt: &bool, compress: &bool) {
         use slatedb::DbBuilder;
         use slatedb::db_cache::foyer::{FoyerCache, FoyerCacheOptions};
         use slatedb::object_store::path::Path;
@@ -2515,6 +2532,8 @@ mod tests {
             crate::encryption::SlateDbHandle::ReadWrite(slatedb),
             test_key,
             crate::config::FilesystemConfig::DEFAULT_MAX_BYTES,
+            *encrypt,
+            *compress,
         )
         .await
         .unwrap();
@@ -2545,7 +2564,7 @@ mod tests {
         fs_rw.flush_coordinator.flush().await.unwrap();
         drop(fs_rw);
 
-        let fs_ro = ZeroFS::new_in_memory_read_only(object_store, test_key)
+        let fs_ro = ZeroFS::new_in_memory_read_only(object_store, test_key, encrypt, compress)
             .await
             .unwrap();
 

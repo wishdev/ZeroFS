@@ -58,7 +58,19 @@ pub async fn list_keys(config_path: PathBuf) -> Result<()> {
     let encrypted_db = match slatedb {
         // We don't write but we want the "current" view of the DB
         SlateDbHandle::ReadWrite(db) => {
-            let encryptor = Arc::new(crate::encryption::EncryptionManager::new(&encryption_key));
+            let encrypt = settings
+                .filesystem
+                .as_ref()
+                .map(|fs_config| fs_config.encrypt)
+                .unwrap_or(true);
+
+            let compress = settings
+                .filesystem
+                .as_ref()
+                .map(|fs_config| fs_config.compress)
+                .unwrap_or(true);
+
+            let encryptor = Arc::new(crate::encryption::EncryptionManager::new(&encryption_key, encrypt, compress));
             crate::encryption::EncryptedDb::new(db, encryptor)
         }
         SlateDbHandle::ReadOnly(_) => {
